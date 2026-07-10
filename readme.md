@@ -56,20 +56,12 @@ sudo ln -s /etc/nginx/sites-available/simple-tunnel /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-**7. Create your first token** (run against the container, using the `ADMIN_TOKEN` from step 3)
-
-```bash
-docker compose exec relay node packages/relay/dist/tokens-cli.js create \
-  --pattern "*.tunnel.domain.com" --max 10 --label "my-first-token"
-# copy the printed token — it's shown only once
-```
-
-**8. From your local machine, expose something**
+**7. From your local machine, expose something**
 
 ```bash
 node packages/agent/dist/cli.js expose \
   --server wss://agent.tunnel.domain.com \
-  --token <token-from-step-7> \
+  --token <your-BOOTSTRAP_TOKEN-from-.env> \
   --name example-app \
   --target http://127.0.0.1:3000
 ```
@@ -80,7 +72,7 @@ Or with the packaged executable (no Node install required on the machine you're 
 ./packages/agent/dist/simple-tunnel.exe expose --server wss://... --token ... --name ... --target ...
 ```
 
-**9. Verify**
+**8. Verify**
 
 ```bash
 curl -I https://example-app.tunnel.domain.com
