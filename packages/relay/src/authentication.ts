@@ -74,6 +74,57 @@ export function createToken(
   };
 }
 
+/**
+ * Ensures a token with a caller-chosen plaintext value exists in the database, so an
+ * operator can set a stable token via an env var (e.g. BOOTSTRAP_TOKEN) instead of
+ * capturing a randomly generated one from CLI output. Idempotent across restarts: if a
+ * token with this plaintext's hash already exists, its permissions are kept in sync
+ * with the current options instead of creating a duplicate.
+ */
+export function ensureBootstrapToken(
+  db: Database.Database,
+  plaintext: string,
+  options: {
+    allowedDomainPatterns: string[];
+    maxConcurrentTunnels?: number;
+    label?: string;
+  }
+): { id: string; created: boolean } {
+  const tokenHash = hashToken(plaintext);
+  const maxConcurrentTunnels = options.maxConcurrentTunnels ?? 10;
+  const existing = db.prepare(`SELECT id FROM tokens WHERE token_hash = ?`).get(tokenHash) as
+    | { id: string }
+    | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE tokens SET enabled = 1, allowed_domain_patterns = ?, max_concurrent_tunnels = ?, label = ?
+       WHERE id = ?`
+    ).run(
+      JSON.stringify(options.allowedDomainPatterns),
+      maxConcurrentTunnels,
+      options.label ?? null,
+      existing.id
+    );
+    return { id: existing.id, created: false };
+  }
+
+  const id = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO tokens (id, token_hash, enabled, allowed_domain_patterns, max_concurrent_tunnels, expires_at, created_at, label)
+     VALUES (?, ?, 1, ?, ?, NULL, ?, ?)`
+  ).run(
+    id,
+    tokenHash,
+    JSON.stringify(options.allowedDomainPatterns),
+    maxConcurrentTunnels,
+    new Date().toISOString(),
+    options.label ?? null
+  );
+  recordAuditEvent(db, "token-bootstrapped", { tokenId: id, label: options.label });
+  return { id, created: true };
+}
+
 export function findTokenByPlaintext(
   db: Database.Database,
   plaintext: string

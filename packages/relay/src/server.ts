@@ -10,7 +10,7 @@ import {
 import { loadConfig } from "./config.js";
 import { logger } from "./logger.js";
 import { openDatabase, recordAuditEvent } from "./db.js";
-import { validateToken } from "./authentication.js";
+import { ensureBootstrapToken, validateToken } from "./authentication.js";
 import { decideDomain } from "./domain-registry.js";
 import { TunnelRegistry, type ActiveTunnel } from "./tunnel-registry.js";
 import { Metrics } from "./metrics.js";
@@ -49,6 +49,18 @@ function main(): void {
 
   if (!config.adminToken) {
     logger.warn("ADMIN_TOKEN is not set; the admin API is disabled");
+  }
+
+  if (config.bootstrapToken) {
+    const result = ensureBootstrapToken(db, config.bootstrapToken, {
+      allowedDomainPatterns: config.bootstrapTokenDomainPatterns,
+      maxConcurrentTunnels: config.bootstrapTokenMaxTunnels,
+      label: "bootstrap",
+    });
+    logger.info(result.created ? "bootstrap token created" : "bootstrap token verified", {
+      tokenId: result.id,
+      allowedDomainPatterns: config.bootstrapTokenDomainPatterns,
+    });
   }
 
   // --- Public HTTP + WebSocket relay ---

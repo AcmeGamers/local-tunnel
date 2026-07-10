@@ -9,10 +9,12 @@ Steps to take this from "works on my machine" to a real deployment. Replace `tun
 Add these records at your DNS provider (architecture.md §13):
 
 ```
-Type: A    Name: *.tunnel    Value: YOUR_VPS_IP
-Type: A    Name: tunnel      Value: YOUR_VPS_IP
-Type: A    Name: agent.tunnel  Value: YOUR_VPS_IP
+Type: A    Name: *.tunnel      Value: YOUR_VPS_IP   # port = 8080 (public tunnel traffic)
+Type: A    Name: tunnel        Value: YOUR_VPS_IP   # port = 8080 (public tunnel traffic)
+Type: A    Name: agent.tunnel  Value: YOUR_VPS_IP   # port = 8081 (agent WSS control channel)
+Type: A    Name: admin.tunnel  Value: YOUR_VPS_IP   # port = 8082 (agent WSS control channel)
 ```
+
 
 **2. Get the code onto the VPS**
 

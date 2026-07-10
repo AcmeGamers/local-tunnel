@@ -51,6 +51,10 @@ export type RelayConfig = {
   rateLimitRegisterAttemptsPerMinutePerIp: number;
 
   adminToken: string | undefined;
+
+  bootstrapToken: string | undefined;
+  bootstrapTokenDomainPatterns: string[];
+  bootstrapTokenMaxTunnels: number;
 };
 
 export function loadConfig(): RelayConfig {
@@ -93,5 +97,11 @@ export function loadConfig(): RelayConfig {
     rateLimitRegisterAttemptsPerMinutePerIp: envInt("RATE_LIMIT_REGISTER_ATTEMPTS_PER_MINUTE", 30),
 
     adminToken: process.env.ADMIN_TOKEN,
+
+    bootstrapToken: process.env.BOOTSTRAP_TOKEN,
+    bootstrapTokenDomainPatterns: envList("BOOTSTRAP_TOKEN_DOMAIN_PATTERNS", [
+      `*.${tunnelRootDomain}`,
+    ]),
+    bootstrapTokenMaxTunnels: envInt("BOOTSTRAP_TOKEN_MAX_TUNNELS", 10),
   };
 }
