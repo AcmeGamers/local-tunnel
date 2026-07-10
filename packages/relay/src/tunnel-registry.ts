@@ -24,6 +24,7 @@ export type ActiveTunnel = {
   drainTimer?: NodeJS.Timeout;
   pendingRequests: Map<string, PendingHttpRequest>;
   pendingSockets: Map<string, PendingWsSocket>;
+  accessPassword?: string;
 };
 
 export class TunnelRegistry {
@@ -67,6 +68,7 @@ export class TunnelRegistry {
     assignedDomain: string;
     tokenId: string;
     socket: WebSocket;
+    accessPassword?: string;
   }): ActiveTunnel {
     const previousByName = this.tunnelsByName.get(params.tunnelName);
     if (previousByName && previousByName.tokenId === params.tokenId) {
@@ -88,6 +90,7 @@ export class TunnelRegistry {
       status: "connected",
       pendingRequests: new Map(),
       pendingSockets: new Map(),
+      accessPassword: params.accessPassword,
     };
 
     this.tunnelsById.set(tunnel.tunnelId, tunnel);

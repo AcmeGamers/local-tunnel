@@ -1,0 +1,41 @@
+services:
+  relay:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simple-tunnel-relay
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PUBLIC_RELAY_PORT: 8080
+      AGENT_RELAY_PORT: 8081
+      ADMIN_PORT: 8082
+      TUNNEL_ROOT_DOMAIN: tunnel.valiosasolutions.com
+      AGENT_DOMAIN: agent.tunnel.valiosasolutions.com
+      DB_PATH: /data/simple-tunnel.db
+      REQUEST_TIMEOUT_MS: 120000
+      HEARTBEAT_INTERVAL_MS: 15000
+      HEARTBEAT_TIMEOUT_MS: 45000
+      TUNNEL_DISCONNECT_GRACE_SECONDS: 30
+      MAX_REQUEST_BODY_BYTES: 104857600
+      MAX_TUNNELS_PER_TOKEN: 10
+      MAX_HEADER_BYTES: 16384
+      PUBLIC_IDLE_TIMEOUT_MS: 65000
+      PUBLIC_KEEP_ALIVE_TIMEOUT_MS: 61000
+      PUBLIC_HEADERS_TIMEOUT_MS: 60000
+      MAX_CONCURRENT_REQUESTS_PER_TUNNEL: 100
+      MAX_CONCURRENT_WEBSOCKETS_PER_TUNNEL: 50
+      MAX_GLOBAL_CONCURRENT_CONNECTIONS: 1000
+      MAX_WS_FRAME_BYTES: 1048576
+      RATE_LIMIT_REQUESTS_PER_MINUTE: 600
+      RATE_LIMIT_REGISTER_ATTEMPTS_PER_MINUTE: 30
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+    volumes:
+      - simple-tunnel-data:/data
+
+volumes:
+  simple-tunnel-data:

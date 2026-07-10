@@ -16,8 +16,10 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "typescript": "^5.6.3",
-    "@types/node": "^22.7.4"
+    "@types/node": "^22.7.4",
+    "esbuild": "^0.28.1",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.6.3"
   },
   "engines": {
     "node": ">=18"

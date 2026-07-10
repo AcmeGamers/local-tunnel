@@ -37,6 +37,19 @@ export type RelayConfig = {
   maxRequestBodyBytes: number;
   maxTunnelsPerToken: number;
 
+  maxHeaderBytes: number;
+  publicIdleTimeoutMs: number;
+  publicKeepAliveTimeoutMs: number;
+  publicHeadersTimeoutMs: number;
+
+  maxConcurrentRequestsPerTunnel: number;
+  maxConcurrentWebsocketsPerTunnel: number;
+  maxGlobalConcurrentConnections: number;
+  maxWsFrameBytes: number;
+
+  rateLimitRequestsPerMinutePerTunnel: number;
+  rateLimitRegisterAttemptsPerMinutePerIp: number;
+
   adminToken: string | undefined;
 };
 
@@ -65,6 +78,19 @@ export function loadConfig(): RelayConfig {
 
     maxRequestBodyBytes: envInt("MAX_REQUEST_BODY_BYTES", 104_857_600),
     maxTunnelsPerToken: envInt("MAX_TUNNELS_PER_TOKEN", 10),
+
+    maxHeaderBytes: envInt("MAX_HEADER_BYTES", 16_384),
+    publicIdleTimeoutMs: envInt("PUBLIC_IDLE_TIMEOUT_MS", 65_000),
+    publicKeepAliveTimeoutMs: envInt("PUBLIC_KEEP_ALIVE_TIMEOUT_MS", 61_000),
+    publicHeadersTimeoutMs: envInt("PUBLIC_HEADERS_TIMEOUT_MS", 60_000),
+
+    maxConcurrentRequestsPerTunnel: envInt("MAX_CONCURRENT_REQUESTS_PER_TUNNEL", 100),
+    maxConcurrentWebsocketsPerTunnel: envInt("MAX_CONCURRENT_WEBSOCKETS_PER_TUNNEL", 50),
+    maxGlobalConcurrentConnections: envInt("MAX_GLOBAL_CONCURRENT_CONNECTIONS", 1000),
+    maxWsFrameBytes: envInt("MAX_WS_FRAME_BYTES", 1_048_576),
+
+    rateLimitRequestsPerMinutePerTunnel: envInt("RATE_LIMIT_REQUESTS_PER_MINUTE", 600),
+    rateLimitRegisterAttemptsPerMinutePerIp: envInt("RATE_LIMIT_REGISTER_ATTEMPTS_PER_MINUTE", 30),
 
     adminToken: process.env.ADMIN_TOKEN,
   };

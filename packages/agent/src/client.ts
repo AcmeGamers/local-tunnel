@@ -6,7 +6,7 @@ import {
 } from "@simple-tunnel/protocol";
 import type { AgentOptions } from "./config.js";
 import { createLogger } from "./logger.js";
-import { createLocalProxy } from "./local-proxy.js";
+import { CONTROL_CHANNEL_MAX_PAYLOAD_BYTES, createLocalProxy } from "./local-proxy.js";
 import { ReconnectBackoff } from "./reconnect.js";
 
 function buildConnectUrl(server: string): string {
@@ -43,6 +43,7 @@ export function startAgent(options: AgentOptions): void {
 
     const ws = new WebSocket(connectUrl, {
       rejectUnauthorized: options.insecure ? false : true,
+      maxPayload: CONTROL_CHANNEL_MAX_PAYLOAD_BYTES,
     });
     currentSocket = ws;
 
@@ -62,6 +63,7 @@ export function startAgent(options: AgentOptions): void {
           tunnelName: options.name,
           requestedDomain: options.domain,
           targetDescription: options.target,
+          accessPassword: options.password,
         })
       );
     });
@@ -101,6 +103,7 @@ export function startAgent(options: AgentOptions): void {
         case "tunnel-registered":
           backoff.reset();
           logger.info(`Public:  ${message.publicUrl}`);
+          if (options.password) logger.info(`Access:  password-protected`);
           logger.info(`Status:  Connected\n`);
           heartbeatInterval = setInterval(() => {
             if (ws.readyState === ws.OPEN) {

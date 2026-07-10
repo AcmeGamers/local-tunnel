@@ -14,6 +14,7 @@ import { validateToken } from "./authentication.js";
 import { decideDomain } from "./domain-registry.js";
 import { TunnelRegistry, type ActiveTunnel } from "./tunnel-registry.js";
 import { Metrics } from "./metrics.js";
+import { RateLimiter } from "./rate-limiter.js";
 import {
   handleHttpRequest,
   onAgentRequestError,
@@ -36,35 +37,69 @@ function main(): void {
   const db = openDatabase(config.dbPath);
   const registry = new TunnelRegistry();
   const metrics = new Metrics();
+  const perTunnelRateLimiter = new RateLimiter(config.rateLimitRequestsPerMinutePerTunnel, 60_000);
+  const registerAttemptRateLimiter = new RateLimiter(
+    config.rateLimitRegisterAttemptsPerMinutePerIp,
+    60_000
+  );
+  setInterval(() => {
+    perTunnelRateLimiter.sweep();
+    registerAttemptRateLimiter.sweep();
+  }, 60_000);
 
   if (!config.adminToken) {
     logger.warn("ADMIN_TOKEN is not set; the admin API is disabled");
   }
 
   // --- Public HTTP + WebSocket relay ---
-  const publicServer = http.createServer((req, res) => {
-    handleHttpRequest(req, res, registry, metrics, config);
-  });
-  const publicWss = createPublicWebSocketServer();
+  const publicServer = http.createServer(
+    { maxHeaderSize: config.maxHeaderBytes },
+    (req, res) => {
+      handleHttpRequest(req, res, registry, metrics, config, perTunnelRateLimiter);
+    }
+  );
+  publicServer.timeout = config.publicIdleTimeoutMs;
+  publicServer.keepAliveTimeout = config.publicKeepAliveTimeoutMs;
+  publicServer.headersTimeout = config.publicHeadersTimeoutMs;
+
+  const publicWss = createPublicWebSocketServer(config.maxWsFrameBytes);
   publicServer.on("upgrade", (req, socket, head) => {
-    handlePublicUpgrade(req, socket, head, publicWss, registry, metrics);
+    handlePublicUpgrade(req, socket, head, publicWss, registry, metrics, config);
   });
   publicServer.listen(config.publicRelayPort, config.host, () => {
     logger.info("public relay listening", { host: config.host, port: config.publicRelayPort });
   });
 
   // --- Agent WebSocket endpoint ---
-  const agentServer = http.createServer((_req, res) => {
-    res.writeHead(404).end();
+  const agentServer = http.createServer(
+    { maxHeaderSize: config.maxHeaderBytes },
+    (_req, res) => {
+      res.writeHead(404).end();
+    }
+  );
+  // The agent<->relay control channel wraps forwarded WS frames as base64 text inside a
+  // JSON envelope (~1.4x the raw frame size), so it needs more headroom than the
+  // public-facing per-frame limit, not the same value.
+  const agentWss = new WebSocketServer({
+    server: agentServer,
+    path: "/connect",
+    maxPayload: Math.max(config.maxWsFrameBytes * 2, 4_194_304),
   });
-  const agentWss = new WebSocketServer({ server: agentServer, path: "/connect" });
-  agentWss.on("connection", (ws) => handleAgentConnection(ws, { config, db, registry, metrics }));
+  agentWss.on("connection", (ws, req) =>
+    handleAgentConnection(ws, req.socket.remoteAddress ?? "unknown", {
+      config,
+      db,
+      registry,
+      metrics,
+      registerAttemptRateLimiter,
+    })
+  );
   agentServer.listen(config.agentRelayPort, config.host, () => {
     logger.info("agent relay listening", { host: config.host, port: config.agentRelayPort });
   });
 
   // --- Admin API ---
-  const adminServer = http.createServer((req, res) => {
+  const adminServer = http.createServer({ maxHeaderSize: config.maxHeaderBytes }, (req, res) => {
     void handleAdminRequest(req, res, { config, db, registry, metrics });
   });
   adminServer.listen(config.adminPort, "127.0.0.1", () => {
@@ -89,9 +124,10 @@ type ConnectionContext = {
   db: ReturnType<typeof openDatabase>;
   registry: TunnelRegistry;
   metrics: Metrics;
+  registerAttemptRateLimiter: RateLimiter;
 };
 
-function handleAgentConnection(ws: WebSocket, ctx: ConnectionContext): void {
+function handleAgentConnection(ws: WebSocket, remoteAddress: string, ctx: ConnectionContext): void {
   let tunnel: ActiveTunnel | undefined;
   let heartbeatInterval: NodeJS.Timeout | undefined;
   let watchdogInterval: NodeJS.Timeout | undefined;
@@ -113,7 +149,7 @@ function handleAgentConnection(ws: WebSocket, ctx: ConnectionContext): void {
     if (!tunnel) {
       if (message.type === "register-tunnel") {
         clearTimeout(registrationTimer);
-        tunnel = registerTunnel(ws, message, ctx);
+        tunnel = registerTunnel(ws, message, remoteAddress, ctx);
         if (tunnel) {
           heartbeatInterval = setInterval(() => {
             if (ws.readyState === ws.OPEN) {
@@ -160,8 +196,19 @@ function handleAgentConnection(ws: WebSocket, ctx: ConnectionContext): void {
 function registerTunnel(
   ws: WebSocket,
   message: RegisterTunnelMessage,
+  remoteAddress: string,
   ctx: ConnectionContext
 ): ActiveTunnel | undefined {
+  if (!ctx.registerAttemptRateLimiter.allow(remoteAddress)) {
+    send(ws, {
+      type: "tunnel-rejected",
+      code: "RATE_LIMITED",
+      message: "Too many registration attempts from this address. Try again shortly.",
+    });
+    ws.close(1008, "rate limited");
+    return undefined;
+  }
+
   if (!isSupportedProtocolVersion(message.protocolVersion)) {
     send(ws, {
       type: "tunnel-rejected",
@@ -218,6 +265,7 @@ function registerTunnel(
     assignedDomain: decision.hostname,
     tokenId: token.id,
     socket: ws,
+    accessPassword: message.accessPassword,
   });
 
   recordAuditEvent(ctx.db, "tunnel-registered", {

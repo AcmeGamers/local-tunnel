@@ -6,6 +6,7 @@ export type AgentOptions = {
   name: string;
   target: string;
   domain?: string;
+  password?: string;
   insecure: boolean;
   allowLan: boolean;
   reconnectDelayMs?: number;
@@ -30,6 +31,7 @@ export function resolveOptionsFromEnv(): Partial<AgentOptions> {
     name: process.env.SIMPLE_TUNNEL_NAME,
     target: process.env.SIMPLE_TUNNEL_TARGET,
     domain: process.env.SIMPLE_TUNNEL_DOMAIN,
+    password: process.env.SIMPLE_TUNNEL_PASSWORD,
   };
 }
 
@@ -52,6 +54,7 @@ export function validateOptions(options: Partial<AgentOptions>): AgentOptions {
     name: options.name!,
     target,
     domain: options.domain,
+    password: options.password,
     insecure: options.insecure ?? false,
     allowLan: options.allowLan ?? false,
     reconnectDelayMs: options.reconnectDelayMs,

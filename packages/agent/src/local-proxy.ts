@@ -16,6 +16,11 @@ import type { Logger } from "./logger.js";
 
 export type SendFn = (message: AgentToRelayMessage) => void;
 
+// Shared with client.ts: the relay wraps forwarded WS frames as base64 text inside a
+// JSON envelope, so both the relay link and the local target link need headroom above
+// the relay's public-facing per-frame limit (default 1 MiB raw), not an equal value.
+export const CONTROL_CHANNEL_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+
 function toHeaderMap(headers: http.IncomingHttpHeaders): HeaderMap {
   const result: HeaderMap = {};
   for (const [key, value] of Object.entries(headers)) {
@@ -110,7 +115,11 @@ export function createLocalProxy(targetBase: string, sendFn: SendFn, logger: Log
       if (typeof value === "string" && key.toLowerCase() !== "host") headers[key] = value;
     }
 
-    const targetWs = new TargetWebSocket(url, { headers, rejectUnauthorized: isHttps ? true : undefined });
+    const targetWs = new TargetWebSocket(url, {
+      headers,
+      rejectUnauthorized: isHttps ? true : undefined,
+      maxPayload: CONTROL_CHANNEL_MAX_PAYLOAD_BYTES,
+    });
     targetSockets.set(msg.socketId, targetWs);
 
     targetWs.on("open", () => {

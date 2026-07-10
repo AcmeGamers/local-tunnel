@@ -4,6 +4,8 @@ import type { HeaderMap, ErrorMessage, RelayToAgentMessage } from "@simple-tunne
 import type { RelayConfig } from "./config.js";
 import type { TunnelRegistry, ActiveTunnel } from "./tunnel-registry.js";
 import type { Metrics } from "./metrics.js";
+import type { RateLimiter } from "./rate-limiter.js";
+import { isAuthorizedForTunnel, sendBasicAuthChallenge } from "./access-control.js";
 import { logger } from "./logger.js";
 
 const HOP_BY_HOP_HEADERS = new Set([
@@ -54,7 +56,8 @@ export function handleHttpRequest(
   res: ServerResponse,
   registry: TunnelRegistry,
   metrics: Metrics,
-  config: RelayConfig
+  config: RelayConfig,
+  perTunnelRateLimiter: RateLimiter
 ): void {
   const hostname = normalizeHostHeader(req.headers.host);
   if (!hostname) {
@@ -72,6 +75,29 @@ export function handleHttpRequest(
     respondJson(res, 503, {
       error: "TUNNEL_OFFLINE",
       message: "The requested tunnel is not currently connected.",
+    });
+    return;
+  }
+
+  if (!isAuthorizedForTunnel(tunnel, req.headers.authorization)) {
+    sendBasicAuthChallenge(res, hostname);
+    return;
+  }
+
+  if (!perTunnelRateLimiter.allow(tunnel.tunnelId)) {
+    respondJson(res, 429, { error: "RATE_LIMITED", message: "Too many requests to this tunnel. Slow down." });
+    return;
+  }
+
+  if (metrics.activeHttpRequests >= config.maxGlobalConcurrentConnections) {
+    respondJson(res, 503, { error: "TOO_MANY_CONNECTIONS", message: "The relay is at capacity. Try again shortly." });
+    return;
+  }
+
+  if (tunnel.pendingRequests.size >= config.maxConcurrentRequestsPerTunnel) {
+    respondJson(res, 429, {
+      error: "TOO_MANY_CONNECTIONS",
+      message: "This tunnel has too many concurrent in-flight requests.",
     });
     return;
   }

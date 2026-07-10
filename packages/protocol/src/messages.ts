@@ -9,6 +9,7 @@ export type RegisterTunnelMessage = {
   tunnelName: string;
   requestedDomain?: string;
   targetDescription?: string;
+  accessPassword?: string;
 };
 
 export type TunnelRegisteredMessage = {
@@ -29,7 +30,8 @@ export type TunnelRejectionCode =
   | "DOMAIN_ALREADY_CLAIMED"
   | "INVALID_DOMAIN"
   | "RESERVED_DOMAIN"
-  | "INVALID_TUNNEL_NAME";
+  | "INVALID_TUNNEL_NAME"
+  | "RATE_LIMITED";
 
 export type TunnelRejectedMessage = {
   type: "tunnel-rejected";

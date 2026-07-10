@@ -3,14 +3,18 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData } from "ws";
 import { isSendableCloseCode, type HeaderMap, type RelayToAgentMessage } from "@simple-tunnel/protocol";
+import type { RelayConfig } from "./config.js";
 import type { TunnelRegistry, ActiveTunnel } from "./tunnel-registry.js";
 import type { Metrics } from "./metrics.js";
+import { isAuthorizedForTunnel } from "./access-control.js";
 import { normalizeHostHeader } from "./http-proxy.js";
 import { logger } from "./logger.js";
 
 const STATUS_TEXT: Record<number, string> = {
   400: "Bad Request",
+  401: "Unauthorized",
   404: "Not Found",
+  429: "Too Many Requests",
   503: "Service Unavailable",
 };
 
@@ -20,12 +24,21 @@ function sendToAgent(tunnel: ActiveTunnel, message: RelayToAgentMessage): void {
   }
 }
 
-function rejectUpgrade(socket: Duplex, status: number, message: string): void {
+function rejectUpgrade(
+  socket: Duplex,
+  status: number,
+  message: string,
+  extraHeaders: Record<string, string> = {}
+): void {
   const body = JSON.stringify({ error: "NOT_FOUND", message });
+  const headerLines = Object.entries(extraHeaders)
+    .map(([key, value]) => `${key}: ${value}\r\n`)
+    .join("");
   socket.write(
     `HTTP/1.1 ${status} ${STATUS_TEXT[status] ?? "Error"}\r\n` +
       `Content-Type: application/json\r\n` +
       `Content-Length: ${Buffer.byteLength(body)}\r\n` +
+      headerLines +
       `Connection: close\r\n\r\n${body}`
   );
   socket.destroy();
@@ -42,8 +55,8 @@ function buildForwardHeaders(req: IncomingMessage, hostname: string): HeaderMap 
   return headers;
 }
 
-export function createPublicWebSocketServer(): WebSocketServer {
-  return new WebSocketServer({ noServer: true });
+export function createPublicWebSocketServer(maxPayloadBytes: number): WebSocketServer {
+  return new WebSocketServer({ noServer: true, maxPayload: maxPayloadBytes });
 }
 
 export function handlePublicUpgrade(
@@ -52,7 +65,8 @@ export function handlePublicUpgrade(
   head: Buffer,
   wss: WebSocketServer,
   registry: TunnelRegistry,
-  metrics: Metrics
+  metrics: Metrics,
+  config: RelayConfig
 ): void {
   const hostname = normalizeHostHeader(req.headers.host);
   if (!hostname) {
@@ -63,6 +77,23 @@ export function handlePublicUpgrade(
   const tunnel = registry.getByDomain(hostname);
   if (!tunnel || tunnel.status !== "connected") {
     rejectUpgrade(socket, 503, "The requested tunnel is not currently connected.");
+    return;
+  }
+
+  if (!isAuthorizedForTunnel(tunnel, req.headers.authorization)) {
+    rejectUpgrade(socket, 401, "This tunnel is password-protected.", {
+      "WWW-Authenticate": `Basic realm="${hostname}"`,
+    });
+    return;
+  }
+
+  if (metrics.activeWebsockets >= config.maxGlobalConcurrentConnections) {
+    rejectUpgrade(socket, 503, "The relay is at capacity. Try again shortly.");
+    return;
+  }
+
+  if (tunnel.pendingSockets.size >= config.maxConcurrentWebsocketsPerTunnel) {
+    rejectUpgrade(socket, 429, "This tunnel has too many concurrent WebSocket connections.");
     return;
   }
 
