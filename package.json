@@ -1,0 +1,25 @@
+{
+  "name": "simple-tunnel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lightweight self-hosted tunneling service (relay + local agent).",
+  "workspaces": [
+    "packages/protocol",
+    "packages/relay",
+    "packages/agent"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present",
+    "relay": "node packages/relay/dist/server.js",
+    "agent": "node packages/agent/dist/cli.js",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "@types/node": "^22.7.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

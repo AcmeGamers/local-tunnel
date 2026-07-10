@@ -1,0 +1,28 @@
+{
+  "name": "@simple-tunnel/relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/server.js",
+  "bin": {
+    "simple-tunnel-relay": "./dist/server.js",
+    "simple-tunnel-token": "./dist/tokens-cli.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "rimraf dist *.tsbuildinfo",
+    "start": "node dist/server.js",
+    "token": "node dist/tokens-cli.js"
+  },
+  "dependencies": {
+    "@simple-tunnel/protocol": "0.1.0",
+    "better-sqlite3": "^11.5.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/ws": "^8.5.12",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.6.3"
+  }
+}
