@@ -21,7 +21,7 @@
     "@types/ws": "^8.5.12",
     "esbuild": "^0.28.1",
     "postject": "^1.0.0-alpha.6",
-    "rimraf": "^6.0.1",
+    "rimraf": "^6.1.4",
     "typescript": "^5.6.3"
   }
 }
